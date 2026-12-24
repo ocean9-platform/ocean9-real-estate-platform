@@ -1,0 +1,1413 @@
+openapi: 3.0.3
+info:
+  title: Ocean@9 Real Estate Platform API
+  version: 1.0.0
+  description: |
+    Comprehensive REST API specification for the **Ocean@9** verified real estate platform in Mysore and tier-2 Indian cities.
+    
+    Paste this document into [Swagger Editor](https://editor.swagger.io/) for an interactive API explorer and testing console.
+servers:
+  - url: http://localhost:4000/api
+    description: Local development backend server
+  - url: https://api.ocean9.in/api
+    description: Production API server
+
+tags:
+  - name: Health
+    description: Service health and uptime monitoring
+  - name: Auth
+    description: Customer OTP login/signup and staff password authentication
+  - name: Public
+    description: Read-only public property search, metadata, and listing details
+  - name: Account
+    description: Signed-in customer portal (shortlist, enquiries, requirements, sell property, vault)
+  - name: Console - Leads
+    description: CRM lead pipeline, interactions, and customer conversion (P1)
+  - name: Console - Customers
+    description: Customer 360 timeline, ownership relationships, and buyer vetting
+  - name: Console - Properties & Digilocker
+    description: Property verification workflow, document vault, legal opinion, and media
+  - name: Console - Tasks
+    description: Role-based field verification, legal checks, and photo capture tasks
+  - name: Console - Deals
+    description: Transaction milestones, token payments, refunds, and vault access control
+  - name: Console - Dashboard
+    description: Real-time management pipeline metrics, overdue tasks, and activity logs
+  - name: Console - Admin
+    description: System users, master data (cities, localities, checklists), and CSV import
+
+paths:
+  /health:
+    get:
+      tags: [Health]
+      summary: Service uptime health check
+      security: []
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean, example: true }
+                  time: { type: string, format: date-time, example: "2025-01-15T10:30:00.000Z" }
+
+  /auth/otp/request:
+    post:
+      tags: [Auth]
+      summary: Request 6-digit login/signup OTP (AC-1)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone]
+              properties:
+                phone:
+                  type: string
+                  description: 10-digit Indian mobile number
+                  example: "9845000001"
+      responses:
+        '200':
+          description: OTP dispatched successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sent: { type: boolean, example: true }
+                  devCode: { type: string, description: "Present only in dev mode", example: "123456" }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /auth/otp/verify:
+    post:
+      tags: [Auth]
+      summary: Verify OTP for sign in or new customer signup
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone, code]
+              properties:
+                phone:
+                  type: string
+                  example: "9845000001"
+                code:
+                  type: string
+                  example: "123456"
+                name:
+                  type: string
+                  description: "Required for new accounts (2 to 80 characters)"
+                  example: "Ramesh Kumar"
+                email:
+                  type: string
+                  format: email
+                  description: "Optional email ID tracked for transactional emails"
+                  example: "ramesh@example.com"
+                role:
+                  type: string
+                  enum: [buyer, seller, broker, developer]
+                  default: buyer
+                  example: "buyer"
+                consent:
+                  type: boolean
+                  description: "Required for new signup to accept Terms & Privacy"
+                  example: true
+      responses:
+        '200':
+          description: Authentication successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthTokenResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Staff login using email and password (AC-2)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                  example: "crm@ocean9.in"
+                password:
+                  type: string
+                  format: password
+                  example: "Ocean@9demo"
+      responses:
+        '200':
+          description: Staff login successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthTokenResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: Get currently signed-in user session profile
+      responses:
+        '200':
+          description: Current authenticated user details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user:
+                    $ref: '#/components/schemas/User'
+
+  /public/meta:
+    get:
+      tags: [Public]
+      summary: Get cities, localities, property types, and purposes
+      security: []
+      responses:
+        '200':
+          description: Master lists for frontend dropdowns and search filters
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicMeta'
+
+  /public/properties:
+    get:
+      tags: [Public]
+      summary: Search and filter verified live property listings (SD-1, PR-6)
+      security: []
+      parameters:
+        - name: city
+          in: query
+          schema: { type: integer }
+          example: 1
+        - name: type
+          in: query
+          schema:
+            type: string
+            enum: [plot, house, flat, farm_land, commercial, industrial]
+          example: "plot"
+        - name: purpose
+          in: query
+          schema:
+            type: string
+            enum: [sale, rent]
+          example: "sale"
+        - name: locality
+          in: query
+          schema: { type: integer }
+        - name: minPrice
+          in: query
+          schema: { type: number }
+          example: 3000000
+        - name: maxPrice
+          in: query
+          schema: { type: number }
+          example: 15000000
+        - name: minArea
+          in: query
+          schema: { type: number }
+          example: 1200
+        - name: maxArea
+          in: query
+          schema: { type: number }
+          example: 4000
+        - name: q
+          in: query
+          schema: { type: string }
+          example: "Gokulam"
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [newest, price_asc, price_desc, area_desc]
+            default: newest
+        - name: page
+          in: query
+          schema: { type: integer, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, default: 12, maximum: 50 }
+      responses:
+        '200':
+          description: Paginated search results
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicPropertyListResponse'
+
+  /public/properties/{id}:
+    get:
+      tags: [Public]
+      summary: Get verified property details, verification checklist, media, and vault status
+      security: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+          example: 101
+      responses:
+        '200':
+          description: Property detail response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicPropertyDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /account/shortlist:
+    get:
+      tags: [Account]
+      summary: Get shortlisted properties for signed-in customer (SD-3)
+      responses:
+        '200':
+          description: List of saved properties
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PropertySummary'
+
+  /account/shortlist/{propertyId}:
+    put:
+      tags: [Account]
+      summary: Add property to my shortlist
+      parameters:
+        - name: propertyId
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Added to shortlist
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  shortlisted: { type: boolean, example: true }
+    delete:
+      tags: [Account]
+      summary: Remove property from my shortlist
+      parameters:
+        - name: propertyId
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Removed from shortlist
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  shortlisted: { type: boolean, example: false }
+
+  /account/enquiries:
+    post:
+      tags: [Account]
+      summary: Submit "I'm interested" enquiry (SD-4)
+      description: Creates customer enquiry, auto-assigns CRM lead, prospective-buyer link, and deal at interest stage.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [propertyId]
+              properties:
+                propertyId: { type: integer, example: 101 }
+                message: { type: string, maxLength: 500, example: "I am interested in scheduling a site visit." }
+      responses:
+        '201':
+          description: Enquiry created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  enquiryId: { type: integer, example: 15 }
+                  alreadySent: { type: boolean, example: false }
+    get:
+      tags: [Account]
+      summary: List my submitted enquiries and deal status
+      responses:
+        '200':
+          description: List of customer enquiries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id: { type: integer, example: 15 }
+                    createdAt: { type: string, format: date-time }
+                    propertyId: { type: integer, example: 101 }
+                    title: { type: string, example: "East Facing Plot in Gokulam" }
+                    price: { type: number, example: 12000000 }
+                    stage: { type: string, example: "interest" }
+                    documentsUnlocked: { type: integer, example: 0 }
+                    cover: { type: string, example: "/uploads/cover.jpg" }
+
+  /account/requirements:
+    post:
+      tags: [Account]
+      summary: Submit "Tell us what you want" buyer requirement (SD-5)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                propertyType:
+                  type: string
+                  enum: [plot, house, flat, farm_land, commercial, industrial]
+                  example: "plot"
+                purpose:
+                  type: string
+                  enum: [sale, rent]
+                  default: "sale"
+                locality:
+                  type: string
+                  example: "Vijayanagar"
+                budgetMin:
+                  type: integer
+                  example: 4000000
+                budgetMax:
+                  type: integer
+                  example: 7500000
+                areaMin:
+                  type: number
+                  example: 1200
+                notes:
+                  type: string
+                  example: "Looking for North/East facing site."
+      responses:
+        '201':
+          description: Requirement recorded and CRM lead created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  requirementId: { type: integer, example: 8 }
+    get:
+      tags: [Account]
+      summary: Get the customer's own requirements history
+      responses:
+        '200':
+          description: List of requirements
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id: { type: integer }
+                    propertyType: { type: string }
+                    purpose: { type: string }
+                    locality: { type: string }
+                    budgetMin: { type: integer }
+                    budgetMax: { type: integer }
+                    areaMin: { type: number }
+                    notes: { type: string }
+                    createdAt: { type: string, format: date-time }
+
+  /account/properties:
+    post:
+      tags: [Account]
+      summary: Post your property for verification & sale (PR-1)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [propertyType]
+              properties:
+                iAm:
+                  type: string
+                  enum: [owner, broker, builder, gpa_holder]
+                  default: owner
+                  example: "owner"
+                propertyType:
+                  type: string
+                  enum: [plot, house, flat, farm_land, commercial, industrial]
+                  example: "plot"
+                purpose:
+                  type: string
+                  enum: [sale, rent]
+                  default: "sale"
+                localityId:
+                  type: integer
+                  example: 1
+                locality:
+                  type: string
+                  example: "Gokulam"
+                areaSqft:
+                  type: number
+                  example: 2400
+                widthFt:
+                  type: number
+                  example: 40
+                lengthFt:
+                  type: number
+                  example: 60
+                price:
+                  type: integer
+                  example: 12000000
+                address:
+                  type: string
+                  example: "#45, 2nd Cross, Gokulam 3rd Stage"
+                description:
+                  type: string
+                  example: "Direct owner clear title plot."
+      responses:
+        '201':
+          description: Property created in submitted status with workflow tasks
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  propertyId: { type: integer, example: 102 }
+
+  /account/properties/{id}/vault:
+    get:
+      tags: [Account]
+      summary: View Digilocker legal vault documents and legal opinion (DL-4)
+      description: Returns 403 Forbidden until staff unlocks this buyer's deal after token advance or waiver.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Document list and legal opinion summary
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  documents:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: integer, example: 5 }
+                        category: { type: string, example: "Sale Deed" }
+                        name: { type: string, example: "sale_deed_1998.pdf" }
+                        mimeType: { type: string, example: "application/pdf" }
+                        createdAt: { type: string, format: date-time }
+                  legalOpinion:
+                    type: object
+                    nullable: true
+                    properties:
+                      verdict: { type: string, enum: [clear, clear_with_conditions, not_clear], example: "clear" }
+                      summary: { type: string, example: "Clear 30-year title with Nil EC." }
+                      updatedAt: { type: string, format: date-time }
+        '403':
+          description: Documents locked; token advance required
+
+  /account/documents/{id}/download:
+    get:
+      tags: [Account]
+      summary: Stream & download vault document (DL-5)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Document binary stream
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /console/leads:
+    get:
+      tags: [Console - Leads]
+      summary: List CRM leads (roles: crm, admin, management)
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [new, contacted, qualified, converted, dropped] }
+        - name: source
+          in: query
+          schema: { type: string, enum: [direct, referral, social, broker, campaign, website] }
+        - name: assignedTo
+          in: query
+          schema: { type: integer }
+        - name: type
+          in: query
+          schema: { type: string, enum: [buyer, seller] }
+        - name: mine
+          in: query
+          schema: { type: integer, enum: [0, 1] }
+      responses:
+        '200':
+          description: Array of CRM leads
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Lead'
+    post:
+      tags: [Console - Leads]
+      summary: Create new CRM lead (LD-2 duplicate phone/email block)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, type]
+              properties:
+                name: { type: string, example: "Anand Murthy" }
+                phone: { type: string, example: "9845000050" }
+                email: { type: string, example: "anand@example.com" }
+                type: { type: string, enum: [buyer, seller], example: "buyer" }
+                source: { type: string, enum: [direct, referral, social, broker, campaign, website], default: "direct" }
+                budget: { type: integer, example: 8500000 }
+                location: { type: string, example: "Vijayanagar" }
+                propertyType: { type: string, example: "house" }
+                urgency: { type: string, example: "Immediate" }
+                notes: { type: string, example: "Pre-approved home loan with SBI." }
+                assignedTo: { type: integer, example: 3 }
+                nextFollowUp: { type: string, format: date, example: "2025-02-15" }
+      responses:
+        '201':
+          description: Lead created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: integer, example: 45 }
+        '409':
+          description: Duplicate open lead exists for this phone or email
+
+  /console/leads/{id}:
+    get:
+      tags: [Console - Leads]
+      summary: Get lead detail, interaction timeline, and website requirements
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Lead details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  lead: { $ref: '#/components/schemas/Lead' }
+                  interactions: { type: array, items: { $ref: '#/components/schemas/Interaction' } }
+                  requirements: { type: array, items: { type: object } }
+    patch:
+      tags: [Console - Leads]
+      summary: Update lead status, assignee, notes, or next follow-up
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status: { type: string, enum: [new, contacted, qualified, converted, dropped] }
+                dropReason: { type: string, description: "Mandatory if status is dropped" }
+                assignedTo: { type: integer, nullable: true }
+                nextFollowUp: { type: string, format: date, nullable: true }
+                notes: { type: string }
+      responses:
+        '200':
+          description: Lead updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean, example: true }
+
+  /console/leads/{id}/convert:
+    post:
+      tags: [Console - Leads]
+      summary: Convert qualified lead into a registered customer record (LD-6)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Lead converted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  customerId: { type: integer, example: 12 }
+
+  /console/leads/{id}/interactions:
+    post:
+      tags: [Console - Leads]
+      summary: Log manual call, meeting, or message interaction & set follow-up (CM-1)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [channel, notes]
+              properties:
+                channel:
+                  type: string
+                  enum: [call, message, email, whatsapp, social, visit, note]
+                  example: "call"
+                notes:
+                  type: string
+                  example: "Explained property verification process."
+                followUpDate:
+                  type: string
+                  format: date
+                  example: "2025-02-10"
+      responses:
+        '201':
+          description: Interaction logged
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean, example: true }
+
+  /console/customers:
+    get:
+      tags: [Console - Customers]
+      summary: Search and list customers (crm, admin, management)
+      parameters:
+        - name: q
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: Customers list with vetting score
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Customer'
+
+  /console/customers/{id}:
+    get:
+      tags: [Console - Customers]
+      summary: Customer 360 view (CU-3 timeline of deals, properties, interactions)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Customer timeline and history
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  customer: { $ref: '#/components/schemas/Customer' }
+                  relationships: { type: array, items: { type: object } }
+                  leads: { type: array, items: { type: object } }
+                  interactions: { type: array, items: { $ref: '#/components/schemas/Interaction' } }
+                  deals: { type: array, items: { type: object } }
+
+  /console/customers/{id}/vetting:
+    patch:
+      tags: [Console - Customers]
+      summary: Update buyer vetting checklist (AC-5 identity, seriousness, financial ability)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [identity, seriousness, financial]
+              properties:
+                identity: { type: boolean, example: true }
+                seriousness: { type: boolean, example: true }
+                financial: { type: boolean, example: true }
+                notes: { type: string, example: "Verified Aadhaar and IT Returns." }
+      responses:
+        '200':
+          description: Vetting updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean, example: true }
+
+  /console/properties:
+    get:
+      tags: [Console - Properties & Digilocker]
+      summary: List all properties with verification progress (internal staff)
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [submitted, being_verified, approved, live, sold, rented, withdrawn] }
+        - name: q
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: Properties list with task counts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PropertyConsoleListItem'
+
+  /console/properties/{id}:
+    get:
+      tags: [Console - Properties & Digilocker]
+      summary: Property detail workspace (tasks, checklist, vault documents, legal opinion, owners, audit)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Comprehensive verification workspace
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PropertyConsoleDetail'
+
+  /console/properties/{id}/approve:
+    post:
+      tags: [Console - Properties & Digilocker]
+      summary: Management approval to publish listing live (PR-5, MG-2)
+      description: Returns 409 if field visit, legal check, legal opinion, or photos are missing.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                comment: { type: string, example: "Approved for live publishing" }
+      responses:
+        '200':
+          description: Property approved and live
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean, example: true }
+                  status: { type: string, example: "live" }
+
+  /console/properties/{id}/documents:
+    post:
+      tags: [Console - Properties & Digilocker]
+      summary: Upload document to private Digilocker vault (DL-1)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, category]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: PDF/JPG/PNG up to 15 MB
+                category:
+                  type: string
+                  example: "Sale Deed"
+      responses:
+        '201':
+          description: Document stored in private vault
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: integer, example: 54 }
+
+  /console/properties/{id}/legal-opinion:
+    put:
+      tags: [Console - Properties & Digilocker]
+      summary: Save legal opinion for property (DL-3, roles: legal, admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [summary, verdict]
+              properties:
+                verdict:
+                  type: string
+                  enum: [clear, clear_with_conditions, not_clear]
+                  example: "clear"
+                summary:
+                  type: string
+                  minLength: 10
+                  maxLength: 4000
+                  example: "Verified 30-year mother deed chain and Encumbrance Certificate."
+      responses:
+        '200':
+          description: Legal opinion saved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean, example: true }
+
+  /console/tasks:
+    get:
+      tags: [Console - Tasks]
+      summary: Get open verification tasks for current staff member (WF-3)
+      parameters:
+        - name: all
+          in: query
+          schema: { type: integer, enum: [0, 1] }
+        - name: role
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: Open tasks list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Task'
+
+  /console/tasks/{id}/complete:
+    post:
+      tags: [Console - Tasks]
+      summary: Record findings and complete verification task (WF-4)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [findings]
+              properties:
+                findings:
+                  type: string
+                  minLength: 3
+                  maxLength: 2000
+                  example: "Physically inspected boundaries. Corner plot with 40ft road frontage."
+      responses:
+        '200':
+          description: Task completed and next workflow step opened
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean, example: true }
+
+  /console/deals:
+    get:
+      tags: [Console - Deals]
+      summary: Deals pipeline board (roles: crm, admin, management)
+      responses:
+        '200':
+          description: Deals list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Deal'
+
+  /console/deals/{id}/tokens:
+    post:
+      tags: [Console - Deals]
+      summary: Record offline token payment received (TX-2)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount]
+              properties:
+                amount: { type: integer, example: 100000 }
+                mode: { type: string, example: "neft" }
+                reference: { type: string, example: "HDFC001298" }
+                note: { type: string, example: "Token advance received." }
+      responses:
+        '201':
+          description: Token recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean, example: true }
+
+  /console/deals/{id}/documents-access:
+    post:
+      tags: [Console - Deals]
+      summary: Unlock or lock Digilocker documents for buyer (DL-4)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [unlocked]
+              properties:
+                unlocked: { type: boolean, example: true }
+      responses:
+        '200':
+          description: Vault access updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean, example: true }
+
+  /console/dashboard:
+    get:
+      tags: [Console - Dashboard]
+      summary: Management overview metrics, pipelines, stuck tasks, and approval queue (MG-1, RP-1)
+      responses:
+        '200':
+          description: Management dashboard data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Dashboard'
+
+  /console/admin/users:
+    get:
+      tags: [Console - Admin]
+      summary: List system staff and customer accounts (AD-1)
+      responses:
+        '200':
+          description: Users list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/User'
+    post:
+      tags: [Console - Admin]
+      summary: Create new staff or customer account (AD-1)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, role]
+              properties:
+                name: { type: string, example: "Pooja Hegde" }
+                role: { type: string, enum: [buyer, seller, broker, developer, crm, agent, legal, media, admin, management], example: "agent" }
+                email: { type: string, example: "agent2@ocean9.in" }
+                phone: { type: string, example: "9845000022" }
+                password: { type: string, example: "Password@123" }
+                cityId: { type: integer, example: 1 }
+                team: { type: string, example: "Mysore North" }
+      responses:
+        '201':
+          description: User created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: integer, example: 9 }
+
+  /console/admin/import/properties:
+    post:
+      tags: [Console - Admin]
+      summary: Bulk CSV import of properties (AD-3)
+      parameters:
+        - name: dryRun
+          in: query
+          schema: { type: string, enum: ["0", "1", "true", "false"] }
+          description: "If 1 or true, validates all rows without saving."
+      requestBody:
+        required: true
+        content:
+          text/csv:
+            schema:
+              type: string
+              example: |
+                external_ref,title,property_type,purpose,city,locality,address,area_sqft,price,facing,khata,approval
+                REF-001,Plot in Gokulam,plot,sale,Mysore,Gokulam,2nd Cross,2400,12000000,East,A Khata,MUDA Approved
+      responses:
+        '200':
+          description: CSV processing summary
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total: { type: integer, example: 10 }
+                  created: { type: integer, example: 10 }
+                  skipped: { type: integer, example: 0 }
+                  errors: { type: array, items: { type: object } }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    User:
+      type: object
+      properties:
+        id: { type: integer, example: 1 }
+        name: { type: string, example: "Ramesh Kumar" }
+        phone: { type: string, nullable: true, example: "9845000001" }
+        email: { type: string, nullable: true, example: "ramesh@example.com" }
+        role: { type: string, enum: [buyer, seller, broker, developer, crm, agent, legal, media, admin, management], example: "buyer" }
+        tier: { type: string, enum: [platinum, gold, silver, regular], example: "regular" }
+        cityId: { type: integer, nullable: true, example: 1 }
+
+    AuthTokenResponse:
+      type: object
+      properties:
+        token: { type: string, example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." }
+        user: { $ref: '#/components/schemas/User' }
+
+    PublicMeta:
+      type: object
+      properties:
+        cities:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: integer, example: 1 }
+              name: { type: string, example: "Mysore" }
+              state: { type: string, example: "Karnataka" }
+              lat: { type: number, example: 12.2958 }
+              lng: { type: number, example: 76.6394 }
+        localities:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: integer, example: 1 }
+              cityId: { type: integer, example: 1 }
+              name: { type: string, example: "Gokulam" }
+        propertyTypes:
+          type: array
+          items: { type: string, example: "plot" }
+        purposes:
+          type: array
+          items: { type: string, example: "sale" }
+
+    PropertySummary:
+      type: object
+      properties:
+        id: { type: integer, example: 101 }
+        title: { type: string, example: "East Facing Plot in Gokulam" }
+        type: { type: string, example: "plot" }
+        purpose: { type: string, example: "sale" }
+        area: { type: number, example: 2400 }
+        widthFt: { type: number, nullable: true, example: 40 }
+        lengthFt: { type: number, nullable: true, example: 60 }
+        price: { type: number, example: 12000000 }
+        facing: { type: string, nullable: true, example: "East" }
+        khata: { type: string, nullable: true, example: "A Khata" }
+        approval: { type: string, nullable: true, example: "MUDA Approved" }
+        status: { type: string, example: "live" }
+        city: { type: string, example: "Mysore" }
+        locality: { type: string, nullable: true, example: "Gokulam" }
+        cover: { type: string, nullable: true, example: "/uploads/cover.jpg" }
+        pricePerSqft: { type: number, nullable: true, example: 5000 }
+
+    PublicPropertyListResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/PropertySummary' }
+        total: { type: integer, example: 35 }
+        page: { type: integer, example: 1 }
+        pageSize: { type: integer, example: 12 }
+
+    PublicPropertyDetail:
+      allOf:
+        - $ref: '#/components/schemas/PropertySummary'
+        - type: object
+          properties:
+            description: { type: string, nullable: true, example: "Prime residential site." }
+            address: { type: string, nullable: true, example: "Gokulam 3rd Stage" }
+            media:
+              type: array
+              items:
+                type: object
+                properties:
+                  id: { type: integer }
+                  type: { type: string, enum: [photo, video] }
+                  url: { type: string }
+            checks:
+              type: object
+              properties:
+                fieldVisit: { type: boolean, example: true }
+                legalCheck: { type: boolean, example: true }
+                managementApproval: { type: boolean, example: true }
+            legalOpinion:
+              type: object
+              nullable: true
+              properties:
+                verdict: { type: string, enum: [clear, clear_with_conditions, not_clear] }
+                summary: { type: string }
+            vaultUnlocked: { type: boolean, example: false }
+
+    Lead:
+      type: object
+      properties:
+        id: { type: integer, example: 1 }
+        name: { type: string, example: "Anand Murthy" }
+        phone: { type: string, nullable: true, example: "9845000050" }
+        email: { type: string, nullable: true, example: "anand@example.com" }
+        type: { type: string, enum: [buyer, seller], example: "buyer" }
+        source: { type: string, example: "website" }
+        budget: { type: integer, nullable: true, example: 8500000 }
+        status: { type: string, enum: [new, contacted, qualified, converted, dropped], example: "new" }
+        nextFollowUp: { type: string, nullable: true, example: "2025-02-15" }
+        assignedTo: { type: integer, nullable: true, example: 3 }
+        assignedName: { type: string, nullable: true, example: "CRM User" }
+        city: { type: string, example: "Mysore" }
+        createdAt: { type: string, format: date-time }
+
+    Customer:
+      type: object
+      properties:
+        id: { type: integer, example: 1 }
+        name: { type: string, example: "Ramesh Kumar" }
+        phone: { type: string, nullable: true, example: "9845000001" }
+        email: { type: string, nullable: true, example: "ramesh@example.com" }
+        city: { type: string, example: "Mysore" }
+        properties: { type: integer, example: 1 }
+        deals: { type: integer, example: 1 }
+        vettingScore: { type: integer, description: "0 to 3", example: 3 }
+
+    Interaction:
+      type: object
+      properties:
+        id: { type: integer, example: 10 }
+        channel: { type: string, example: "call" }
+        notes: { type: string, example: "Customer requested price negotiation." }
+        followUpDate: { type: string, nullable: true, example: "2025-02-12" }
+        createdAt: { type: string, format: date-time }
+        by: { type: string, example: "CRM User" }
+
+    Task:
+      type: object
+      properties:
+        id: { type: integer, example: 12 }
+        stepKey: { type: string, example: "field_visit" }
+        title: { type: string, example: "Field visit and geo-tag" }
+        status: { type: string, enum: [not_started, in_progress, done, skipped], example: "in_progress" }
+        deadline: { type: string, nullable: true, example: "2025-02-10" }
+        escalated: { type: integer, example: 0 }
+        findings: { type: string, nullable: true }
+        assigneeRole: { type: string, example: "agent" }
+        assigneeName: { type: string, nullable: true, example: "Agent User" }
+        propertyId: { type: integer, example: 101 }
+        propertyTitle: { type: string, example: "Plot in Gokulam" }
+
+    Deal:
+      type: object
+      properties:
+        id: { type: integer, example: 1 }
+        stage: { type: string, enum: [interest, token_advance, agreement, registration, title_transfer, done, cancelled], example: "token_advance" }
+        agreedPrice: { type: number, nullable: true, example: 11800000 }
+        documentsUnlocked: { type: integer, example: 1 }
+        propertyId: { type: integer, example: 101 }
+        propertyTitle: { type: string, example: "Plot in Gokulam" }
+        buyerName: { type: string, example: "Ramesh Kumar" }
+        tokenAmount: { type: number, example: 100000 }
+        vettingScore: { type: integer, example: 3 }
+
+    PropertyConsoleListItem:
+      allOf:
+        - $ref: '#/components/schemas/PropertySummary'
+        - type: object
+          properties:
+            tasksDone: { type: integer, example: 3 }
+            tasksTotal: { type: integer, example: 5 }
+            escalations: { type: integer, example: 0 }
+            companyInvestment: { type: integer, example: 0 }
+
+    PropertyConsoleDetail:
+      type: object
+      properties:
+        property: { $ref: '#/components/schemas/PropertySummary' }
+        tasks: { type: array, items: { $ref: '#/components/schemas/Task' } }
+        checklist: { type: array, items: { type: object } }
+        documents: { type: array, items: { type: object } }
+        legalOpinion: { type: object, nullable: true }
+        media: { type: array, items: { type: object } }
+        owners: { type: array, items: { type: object } }
+        activity: { type: array, items: { type: object } }
+        readyForApproval: { type: boolean, example: true }
+
+    Dashboard:
+      type: object
+      properties:
+        totals:
+          type: object
+          properties:
+            liveListings: { type: integer, example: 45 }
+            openLeads: { type: integer, example: 112 }
+            activeDeals: { type: integer, example: 18 }
+            tokenHeld: { type: number, example: 850000 }
+            followUpsDue: { type: integer, example: 9 }
+        leadPipeline: { type: array, items: { type: object } }
+        leadSources: { type: array, items: { type: object } }
+        listingPipeline: { type: array, items: { type: object } }
+        dealStages: { type: array, items: { type: object } }
+        stuck: { type: array, items: { type: object } }
+        approvalQueue: { type: array, items: { type: object } }
+        team: { type: array, items: { type: object } }
+
+    ApiError:
+      type: object
+      properties:
+        error: { type: string, example: "Invalid input" }
+        requestId: { type: string, example: "d8e3b4a2-11c5-4d32-9a0f-1a2b3c4d5e6f" }
+        fields:
+          type: array
+          items:
+            type: object
+            properties:
+              field: { type: string, example: "phone" }
+              message: { type: string, example: "Enter a valid 10-digit Indian mobile number" }
+
+  responses:
+    BadRequest:
+      description: Bad request or validation failure
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    Unauthorized:
+      description: Authentication required or invalid credentials
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    Forbidden:
+      description: Insufficient role permissions or vault locked
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    NotFound:
+      description: Requested entity was not found
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    RateLimited:
+      description: Too many requests sent
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
