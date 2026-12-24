@@ -115,7 +115,7 @@ export function PostProperty() {
     );
   }
 
-  const localityName = meta?.localities.find((l) => l.id === Number(f.localityId))?.name;
+  const localityName = meta?.localities?.find((l) => l.id === Number(f.localityId))?.name;
   const areaN = Number(f.areaSqft);
   const priceN = Number(f.price);
   const perSqft = areaN > 0 && priceN > 0 ? Math.round(priceN / areaN) : null;
@@ -171,7 +171,7 @@ export function PostProperty() {
               <Field label="Locality" error={errs.localityId}>
                 <select className="input" value={f.localityId} onChange={(e) => set("localityId", e.target.value)}>
                   <option value="">Choose locality in Mysore</option>
-                  {meta?.localities.filter((l) => l.cityId === 1).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+                  {meta?.localities?.filter((l) => l.cityId === 1).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
                 </select>
               </Field>
             </div>
@@ -281,7 +281,7 @@ export function Requirement() {
         <p className="muted">Can’t find it? We’ll search our verified inventory and call you.</p>
         <div className="stack">
           <div><span className="label">Property type</span><div className="seg">{TYPES.map((t) => <button key={t} className={f.propertyType === t ? "on" : ""} onClick={() => set("propertyType", t)} style={{ textTransform: "capitalize" }}>{label(t)}</button>)}</div></div>
-          <Field label="Preferred locality"><input className="input" list="locs" value={f.locality} onChange={(e) => set("locality", e.target.value)} /><datalist id="locs">{meta?.localities.map((l) => <option key={l.id} value={l.name} />)}</datalist></Field>
+          <Field label="Preferred locality"><input className="input" list="locs" value={f.locality} onChange={(e) => set("locality", e.target.value)} /><datalist id="locs">{meta?.localities?.map((l) => <option key={l.id} value={l.name} />)}</datalist></Field>
           <div className="form-grid">
             <Field label="Max budget (₹)"><input className="input" inputMode="numeric" value={f.budgetMax} onChange={(e) => set("budgetMax", e.target.value.replace(/\D/g, ""))} /></Field>
             <Field label="Min size (sq ft)"><input className="input" inputMode="numeric" value={f.areaMin} onChange={(e) => set("areaMin", e.target.value.replace(/\D/g, ""))} /></Field>

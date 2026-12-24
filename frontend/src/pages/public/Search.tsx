@@ -43,7 +43,7 @@ export default function Search() {
   const chips: [string, string][] = [];
   if (sp.get("purpose")) chips.push(["purpose", sp.get("purpose") === "rent" ? "For rent" : "For sale"]);
   if (type) chips.push(["type", `${TYPE_ICON[type] ?? ""} ${cap(type)}`]);
-  if (sp.get("locality")) chips.push(["locality", meta?.localities.find((l) => String(l.id) === sp.get("locality"))?.name ?? "Locality"]);
+  if (sp.get("locality")) chips.push(["locality", meta?.localities?.find((l) => String(l.id) === sp.get("locality"))?.name ?? "Locality"]);
   if (sp.get("maxPrice")) chips.push(["maxPrice", PRICE.find(([v]) => v === sp.get("maxPrice"))?.[1] ?? "Budget"]);
   if (sp.get("minArea")) chips.push(["minArea", SIZE.find(([v]) => v === sp.get("minArea"))?.[1] ?? "Size"]);
   if (sp.get("q")) chips.push(["q", `“${sp.get("q")}”`]);
@@ -78,11 +78,11 @@ export default function Search() {
         </select>
         <select className="input" value={sp.get("type") ?? ""} onChange={(e) => set("type", e.target.value)} aria-label="Property type">
           <option value="">All types</option>
-          {meta?.propertyTypes.map((t) => <option key={t} value={t}>{cap(t)}</option>)}
+          {meta?.propertyTypes?.map((t) => <option key={t} value={t}>{cap(t)}</option>)}
         </select>
         <select className="input" value={sp.get("locality") ?? ""} onChange={(e) => set("locality", e.target.value)} aria-label="Locality">
           <option value="">All localities</option>
-          {meta?.localities.filter((l) => l.cityId === 1).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+          {meta?.localities?.filter((l) => l.cityId === 1).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
         </select>
         <select className="input" value={sp.get("maxPrice") ?? ""} onChange={(e) => set("maxPrice", e.target.value)} aria-label="Budget">
           {PRICE.map(([v, l]) => <option key={v} value={v}>{l}</option>)}

@@ -42,9 +42,9 @@ export default function Home() {
   const stats = useLoad(() => api.get<{ plotsVerified: number; byCity: { city: string; live: number }[] }>("/api/public/stats"), []);
   const sl = useShortlist();
 
-  const mysore = meta?.cities.find((c) => c.name === "Mysore");
-  const places = meta?.localities.filter((l) => l.cityId === mysore?.id) ?? [];
-  const live = stats.data?.byCity.reduce((s, c) => s + c.live, 0);
+  const mysore = meta?.cities?.find((c) => c.name === "Mysore");
+  const places = meta?.localities?.filter((l) => l.cityId === mysore?.id) ?? [];
+  const live = stats.data?.byCity?.reduce((s, c) => s + c.live, 0);
 
   const go = () => nav(`/search?${new URLSearchParams({ purpose, type, ...(q ? { q } : {}) })}`);
 
@@ -70,7 +70,7 @@ export default function Home() {
             </div>
             <div className="searchrow">
               <input className="input" placeholder="Search locality, e.g. Vijayanagar" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && go()} list="localities" aria-label="Search locality" />
-              <datalist id="localities">{meta?.localities.map((l) => <option key={l.id} value={l.name} />)}</datalist>
+              <datalist id="localities">{meta?.localities?.map((l) => <option key={l.id} value={l.name} />)}</datalist>
               <button className="btn accent" onClick={go}>Search verified {type === "farm_land" ? "farms" : type + "s"}</button>
             </div>
             <p className="small muted" style={{ margin: "12px 2px 0" }}>
